@@ -1,5 +1,31 @@
 # Rirei
 
+Pick up a Claude Code task in Codex. Rirei reads the saved session and lets you
+review the instructions and Git changes before switching in the same checkout.
+
+## Quick start with Claude recovery
+
+Install the [CLI prerelease](https://github.com/taichizzz/rirei/releases/tag/v0.1.0-alpha.6.0).
+You'll need Node.js 22.12 or newer, Git, a saved Claude Code session, and a signed-in Codex CLI.
+
+1. Stop Claude Code and open a terminal in the Git checkout where it was working.
+2. Preview the recovered instructions, branch, and changed files.
+
+   ```sh
+   relay switch codex --from claude --preview
+   ```
+
+3. Run the switch and approve the handoff to let Codex continue.
+
+   ```sh
+   relay switch codex --from claude
+   ```
+
+If more than one session matches, the interactive switch lets you pick one.
+Use `--session <id>` for a preview of a specific session. Rirei sets up the
+task after approval. See the [recovery command reference](docs/cli-reference.md#relay-switch-codex---from-claude)
+for partial history and explicit session selection.
+
 ## Motivation
 
 Many students already have access to Claude, ChatGPT, Gemini, or another AI subscription through a personal or school plan, but cannot afford large API bills. When one coding agent reaches its usage limit, moving to another means explaining the task again and rebuilding its context. That is tedious, and missing details can leave the next agent confused about the work.
@@ -14,9 +40,9 @@ Rirei is pre-release software. Review [Security](docs/security.md) and [Publicat
 
 ## Quick Start (TUI Dashboard)
 
-The [alpha.5.5 GitHub prerelease](https://github.com/taichizzz/rirei/releases/tag/v0.1.0-alpha.5.5)
+The [alpha.6.0 GitHub prerelease](https://github.com/taichizzz/rirei/releases/tag/v0.1.0-alpha.6.0)
 includes a compiled CLI tarball and PowerShell installer. See the
-[alpha.5.5 update notes](docs/release-0.1.0-alpha.5.5.md) for what changed and how to upgrade.
+[alpha.6.0 update notes](docs/release-0.1.0-alpha.6.0.md) for what changed and how to upgrade.
 Follow [Windows installation](docs/windows-install.md#guided-powershell-installer) to install
 the downloaded package without cloning or building. Node.js 22.12+ and Git are required;
 the installer offers to install missing prerequisites with WinGet.
@@ -60,24 +86,33 @@ a separately bounded 6,000-character evidence postlude; exact retained submissio
 parts of the original brief. Its combined budget/omissions are reported, and M5 policy overhead
 uses existing capsule headroom. None of these character estimates is an exact provider token count.
 
-## Handoff benchmark
+## Manual handoff and Rirei recovery
 
-Rirei includes an eight-task handoff benchmark with a full-request baseline, a no-notes condition,
-and 300/800/2,000-token handoffs. The archived hardened V2 run used the earlier five-task paired
-protocol; both conditions completed all five tasks correctly.
+When Claude stops mid-task, you can skim the latest messages, check `git status` and
+`git diff`, and paste a short recap into Codex in the same checkout. For an interrupted
+export fix, the note can be brief.
 
-| Measure                        | Full-request baseline |  Rirei handoff |
-| :----------------------------- | --------------------: | -------------: |
-| Public and hidden tests passed |                   5/5 |            5/5 |
-| Non-cached successor tokens    |                87,455 |        101,008 |
-| Successor wall time            |            299,322 ms |     288,487 ms |
-| Generated handoff size         |                   n/a | 211–274 tokens |
+> Keep `row.id` even when `row.key` is present. The updated label is `ready-v2`. I left an
+> untracked test at `test/public.test.mjs` that expects the old `ready` label and fails
+> against the current `draft` value. Update the implementation and the test to `ready-v2`,
+> then run `node --test test/public.test.mjs`.
 
-The Rirei condition used 15.5% more non-cached tokens overall and reduced wall time by 3.6%. Only one of five tasks reached the predeclared 20% improvement threshold, so the benchmark's decision rule did not pass. These fixed synthetic tasks are directional evidence, not proof that Rirei reduces cost or latency in general.
+`relay switch codex --from claude --preview` collects the saved instructions, later
+corrections, changed files, and historical tool results for review.
+Run `relay switch codex --from claude` and approve the handoff to start Codex in that checkout.
 
-Run the harness tests and zero-provider dry run with `npm run benchmark`. See
-[`docs/benchmarks.md`](docs/benchmarks.md) for the current protocol, archived results, limitations,
-and the separately invoked live experiment.
+## Handoff benchmarks
+
+In the November 17 offline retrieval fixture, targeted lookups returned 4,782 bytes in two
+commands. Reading the history pages and both full files returned 279,936 bytes in five
+commands. The requested fields and file ranges were chosen in advance. [Offline benchmark report](benchmarks/continuity/reports/2026-11-17-offline.md)
+
+In the August five-task comparison, Rirei and the full-request baseline both passed all
+five tasks. Rirei used 15.5% more non-cached successor tokens and completed the set 3.6%
+faster. One task met the benchmark's 20% improvement threshold. [Archived baseline results](docs/benchmarks.md)
+
+Run `npm run benchmark` for the eight-task dry run and `npm run benchmark:continuity` for the
+six-fixture continuity check. Both commands run locally with zero provider calls.
 
 ## Documentation
 

@@ -268,6 +268,8 @@ export async function inspectWorkspaceCleanup(
 
   const worktreeExists = await pathExists(workspace.worktreePath);
   const reasons: string[] = [];
+  if (workspace.external)
+    reasons.push('worktree existed before Rirei recovery');
   if (!worktreeExists)
     reasons.push('registered worktree path no longer exists');
   let dirty = false;

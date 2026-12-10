@@ -300,6 +300,12 @@ export const relayStateSchema = z.object({
     originalRequest: z.string().min(1),
     requirements: z.array(z.string()),
     constraints: z.array(z.string()),
+    recoverySource: z
+      .object({
+        sessionId: z.string().min(1),
+        worktreeRoot: z.string().min(1),
+      })
+      .optional(),
     status: z.enum(['active', 'blocked', 'completed', 'cancelled']),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),

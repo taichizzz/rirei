@@ -247,6 +247,7 @@ export async function printHandoffSuggestion(
   state: RelayState,
   exhaustedAdapterId: AgentId,
   exitClassification: { reason: string; retryAt?: string },
+  workspaceId?: string,
 ): Promise<void> {
   try {
     const offer = await buildHandoffOffer(
@@ -262,8 +263,9 @@ export async function printHandoffSuggestion(
       process.stdout.write(`${offer.notesWarning}\n`);
     }
     if (offer.target) {
+      const workspaceOption = workspaceId ? ` --workspace ${workspaceId}` : '';
       process.stdout.write(
-        `Suggested command: relay switch ${offer.target.id}\n`,
+        `Suggested command: relay switch ${offer.target.id}${workspaceOption}\n`,
       );
     }
   } catch {

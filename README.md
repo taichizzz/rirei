@@ -1,5 +1,32 @@
 # Rirei
 
+**Claude stopped? Pick up the same coding task in Codex.** Rirei can recover a
+Claude Code session you started directly, with your latest saved instructions
+and uncommitted work in the same Git checkout.
+
+## Quick start with Claude recovery
+
+Use a build that lists `--from` in `relay switch --help`, with Node.js 22.12+,
+Git, a saved Claude Code session, and Codex CLI installed and signed in.
+
+1. Stop Claude Code and open a terminal in the Git checkout where it was working.
+2. Preview the recovered instructions, branch, and changed files.
+
+   ```sh
+   relay switch codex --from claude --preview
+   ```
+
+3. Run the switch and approve the handoff to let Codex continue.
+
+   ```sh
+   relay switch codex --from claude
+   ```
+
+If more than one session matches, the interactive switch lets you pick one.
+Use `--session <id>` for a preview of a specific session. Rirei sets up the
+task after approval. See the [recovery command reference](docs/cli-reference.md#relay-switch-codex---from-claude)
+for partial history and explicit session selection.
+
 ## Motivation
 
 Many students already have access to Claude, ChatGPT, Gemini, or another AI subscription through a personal or school plan, but cannot afford large API bills. When one coding agent reaches its usage limit, moving to another means explaining the task again and rebuilding its context. That is tedious, and missing details can leave the next agent confused about the work.

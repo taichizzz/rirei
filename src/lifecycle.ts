@@ -83,15 +83,27 @@ export async function taskContext(
 export async function createCheckpoint(
   root: string,
   label?: string,
+  worktreeRoot = root,
+  expectedSessionId?: string,
 ): Promise<{ id: string; state: RelayState; snapshot: GitSnapshot }> {
   const config = await readConfig(root);
-  const snapshot = await inspectGitSnapshot(
-    root,
-    config.checkpoint.maxPatchBytes,
-  );
+  const [canonicalRoot, canonicalWorktree, snapshot] = await Promise.all([
+    realpath(root),
+    realpath(worktreeRoot),
+    inspectGitSnapshot(worktreeRoot, config.checkpoint.maxPatchBytes),
+  ]);
+  const isPrimaryWorktree = canonicalRoot === canonicalWorktree;
   const createdAt = new Date().toISOString();
   let id = '';
   const next = await updateState(root, async (current) => {
+    if (
+      expectedSessionId &&
+      (current.sessionId !== expectedSessionId ||
+        (current.task.status !== 'active' && current.task.status !== 'blocked'))
+    )
+      throw new Error(
+        'The Relay task changed before the handoff checkpoint was saved.',
+      );
     id = `${createdAt.replaceAll(':', '-').replaceAll('.', '-')}-${String(current.checkpoints.length + 1).padStart(3, '0')}`;
     const relative = path.posix.join('checkpoints', id);
     const directory = relayPath(root, relative);
@@ -139,11 +151,15 @@ export async function createCheckpoint(
     );
     return {
       ...current,
-      git: {
-        ...current.git,
-        currentCommit: snapshot.commit,
-        currentBranch: snapshot.branch,
-      },
+      ...(isPrimaryWorktree
+        ? {
+            git: {
+              ...current.git,
+              currentCommit: snapshot.commit,
+              currentBranch: snapshot.branch,
+            },
+          }
+        : {}),
       checkpoints,
       task: { ...current.task, updatedAt: createdAt },
     };
@@ -256,6 +272,7 @@ export async function launchAgent(
 ): Promise<{
   result: ProcessResult;
   state: RelayState;
+  runId: string;
   warning?: PreflightLimitWarning;
 }> {
   const controller = buildControllerIdentity({
@@ -288,6 +305,7 @@ export async function launchAgent(
     return {
       result: completed.result,
       state: completed.state,
+      runId: completed.runId,
       warning: managed.warning,
     };
   } finally {

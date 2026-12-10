@@ -28,6 +28,7 @@ export const relayWorkspaceSchema = z.object({
   role: workspaceRoleSchema,
   createdAt: z.string().datetime(),
   status: workspaceStatusSchema,
+  external: z.literal(true).optional(),
   terminalIds: z.array(z.string().min(1)),
 });
 export type RelayWorkspace = z.infer<typeof relayWorkspaceSchema>;

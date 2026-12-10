@@ -354,6 +354,8 @@ reviewed the generated preview. `--allow-empty-notes` overrides the continuation
 launches even when no unresolved continuation note exists. `--fail-on-exhausted` refuses to
 launch if the incoming provider reports an exhausted quota.
 
+`--workspace <id>` checkpoints and launches in an existing workspace for the active task.
+
 Sequence:
 
 1. Validate the agent id and load the active task.
@@ -375,6 +377,37 @@ fresh preview; a storage-only revision does not. Legacy Git fingerprint semantic
 
 > Current limitation: `switch` records agent start/end events but does not append a distinct
 > `switch` event.
+
+---
+
+## `relay switch codex --from claude`
+
+Recover a saved local Claude Code session from the Git checkout where Claude
+worked. This works for sessions launched directly in Claude Code and for linked
+worktrees. Stop Claude before reviewing the recovery. Codex CLI handles its own
+sign-in and launches in the reviewed checkout after approval.
+
+```sh
+relay switch codex --from claude --preview
+relay switch codex --from claude
+```
+
+- `--preview` prints the recovered instructions, Git changes, and historical
+  tool outcomes without creating a task or launching Codex. Add `--json` for
+  structured output.
+- `--session <id>` selects a specific saved session. The interactive switch
+  shows a picker when multiple sessions match. Preview-only and non-interactive
+  runs with multiple matches require an explicit ID.
+- `--request <text>` supplies the full current task when the saved instructions
+  are incomplete. Review the preview again with that request before approving.
+- `--yes` skips the confirmation after you have reviewed the preview. Use
+  `--session <id>` when automating the switch in a checkout with multiple sessions.
+
+The handoff includes the retained user instructions and labels imported tool
+outcomes as historical evidence. Check the preview for omitted history and
+confirm the latest requirements. Rirei checks the session and workspace again
+after approval and keeps the current task if it belongs to this recovery. An
+unrelated active task must be finished or cancelled first.
 
 ---
 

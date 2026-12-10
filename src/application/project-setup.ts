@@ -42,7 +42,10 @@ export async function initializeProject(cwd: string): Promise<string> {
 export async function startTask(
   cwd: string,
   task: string,
-  options: { allowDirty?: boolean } = {},
+  options: {
+    allowDirty?: boolean;
+    recoverySource?: RelayState['task']['recoverySource'];
+  } = {},
 ): Promise<RelayState> {
   const request = task;
   if (!request.trim()) throw new Error('Describe the task before starting it.');
@@ -86,6 +89,9 @@ export async function startTask(
         originalRequest: request,
         requirements: [],
         constraints: [],
+        ...(options.recoverySource
+          ? { recoverySource: options.recoverySource }
+          : {}),
         status: 'active',
         createdAt: now,
         updatedAt: now,

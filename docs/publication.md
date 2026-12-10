@@ -35,8 +35,8 @@ Do not assume a normal deletion commit removes previously published personal dat
 
 ## Release boundaries
 
-- Alpha.5.5's GitHub prerelease provides a compiled CLI tarball, installer, and checksums; see
-  [its update notes](release-0.1.0-alpha.5.5.md). `publishConfig.access=public` and the `alpha`
+- Alpha.6.0's GitHub prerelease provides a compiled CLI tarball, installer, and checksums. See
+  [its update notes](release-0.1.0-alpha.6.0.md). `publishConfig.access=public` and the `alpha`
   dist-tag prepare the separate npm path. GitHub downloads or package metadata do not prove
   npm registry publication/trusted-publisher setup has completed.
 - Source publication does not imply that unsigned desktop binaries are production-ready.
@@ -48,7 +48,7 @@ Do not assume a normal deletion commit removes previously published personal dat
 ## Publishing the CLI alpha
 
 The `Publish CLI alpha` workflow in `.github/workflows/release.yml` is manually dispatched.
-Its default is validation only. Supply an existing alpha tag such as `v0.1.0-alpha.5.5`.
+Its default is validation only. Supply an existing alpha tag such as `v0.1.0-alpha.6.0`.
 The workflow verifies that the tag matches all package/version metadata and belongs to
 `main`, runs local checks, and packs the compiled CLI once. Windows/macOS/Linux jobs on
 Node.js 22 and 24 install that exact uploaded tarball into an isolated global prefix and
@@ -75,7 +75,7 @@ Enable npm publication only after these steps:
    configure the trusted publisher for subsequent versions and do not republish the same version.
 4. For an unpublished version with its trusted publisher configured, dispatch the workflow on
    the matching **tag ref** with `publish=true`, for example
-   `gh workflow run release.yml --ref v0.1.0-alpha.5.5 -f tag=v0.1.0-alpha.5.5 -F publish=true`.
+   `gh workflow run release.yml --ref v0.1.0-alpha.6.0 -f tag=v0.1.0-alpha.6.0 -F publish=true`.
    Publishing from a different workflow ref is rejected so provenance identifies the source tag.
    It publishes the already-tested tarball with provenance under `alpha`, never `latest`.
    A local manual first publication does not receive GitHub Actions provenance. Published

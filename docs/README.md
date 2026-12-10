@@ -10,7 +10,7 @@ say so explicitly rather than describing aspirational behavior.
 
 ## Contents
 
-For installation and changes in this version, see the [alpha.5.5 update notes](release-0.1.0-alpha.5.5.md).
+For installation and changes in this version, see the [alpha.6.0 update notes](release-0.1.0-alpha.6.0.md).
 
 | Document                                                 | What it covers                                                                                               |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |

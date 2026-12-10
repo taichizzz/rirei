@@ -4,6 +4,14 @@ This file records user-visible changes made to Relay and its Rirei desktop app. 
 CLI command and `.relay/` state directory retain their existing names when the desktop app
 branding changes.
 
+## 0.1.0-alpha.6.0
+
+[Update notes and installation](release-0.1.0-alpha.6.0.md).
+
+- Added recovery for saved Claude Code sessions. Preview the latest instructions and Git
+  changes, then continue in Codex in the same checkout.
+- Fixed the production dependency audit findings in `cross-spawn` and `ws`.
+
 ## 0.1.0-alpha.5.5
 
 [Update notes and installation](release-0.1.0-alpha.5.5.md).

@@ -1,4 +1,5 @@
 import { Command } from 'commander';
+import { realpath } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { getAgent, isAgentId } from '../agents/registry.js';
@@ -14,21 +15,44 @@ import {
   renderHandoffDocument,
   taskContext,
 } from '../lifecycle.js';
-import { printHandoffSuggestion } from '../application/handoff-suggestion.js';
+import { reportExitHandoffSuggestion } from './handoff-exit.js';
+import { runClaudeRecoverySwitch } from '../recovery/takeover.js';
 import { readState } from '../state/store.js';
+import { resolveWorkspace } from '../worktrees/registry.js';
 
 export async function verifySwitchPreview(
   projectRoot: string,
   approved: RenderedHandoff,
+  worktreeRoot = projectRoot,
+  workspaceId?: string,
 ) {
   const [latestState, latestSnapshot] = await Promise.all([
     readState(projectRoot),
-    inspectGitSnapshot(projectRoot, 1),
+    inspectGitSnapshot(worktreeRoot, 1),
   ]);
+  if (workspaceId !== undefined) {
+    const resolved = await resolveWorkspace(
+      projectRoot,
+      workspaceId,
+      latestState.sessionId,
+    );
+    const [canonicalExpected, canonicalResolved] = await Promise.all([
+      realpath(worktreeRoot),
+      realpath(resolved.worktreePath),
+    ]);
+    if (
+      canonicalExpected !== canonicalResolved ||
+      resolved.branchLabel !== latestSnapshot.branch
+    ) {
+      throw new Error(
+        'Target workspace changed after the preview. Run relay switch again to review a fresh handoff.',
+      );
+    }
+  }
   const latestHandoff = await renderHandoffDocument(
     projectRoot,
     latestState,
-    projectRoot,
+    worktreeRoot,
     latestSnapshot,
   );
   if (!isDeepStrictEqual(latestHandoff, approved))
@@ -46,6 +70,10 @@ export function switchCommand(): Command {
     .option('--effort <level>', 'override reasoning effort when supported')
     .option('--operation-id <id>', 'idempotency key for this provider launch')
     .option('--terminal-id <id>', 'terminal that owns this provider launch')
+    .option(
+      '--workspace <id>',
+      'switch inside a Rirei workspace worktree instead of the main working tree',
+    )
     .option('--yes', 'launch without an interactive confirmation')
     .option(
       '--allow-empty-notes',
@@ -55,6 +83,26 @@ export function switchCommand(): Command {
       '--fail-on-exhausted',
       'refuse to launch if the provider reports an exhausted quota',
     )
+    .option(
+      '--from <provider>',
+      'recover an external provider session (currently: claude)',
+    )
+    .option(
+      '--session <id>',
+      'explicit external session ID to recover (requires --from)',
+    )
+    .option(
+      '--request <text>',
+      'complete task to use when the recovered instructions are incomplete (requires --from)',
+    )
+    .option(
+      '--preview',
+      'print the read-only recovery preview without initializing a task or launching (requires --from)',
+    )
+    .option(
+      '--json',
+      'output structured JSON for --preview (requires --from --preview)',
+    )
     .action(
       async (
         agent: string,
@@ -63,21 +111,72 @@ export function switchCommand(): Command {
           effort?: string;
           operationId?: string;
           terminalId?: string;
+          workspace?: string;
           yes?: boolean;
           allowEmptyNotes?: boolean;
           failOnExhausted?: boolean;
+          from?: string;
+          session?: string;
+          request?: string;
+          preview?: boolean;
+          json?: boolean;
         },
       ) => {
+        if (
+          (options.session !== undefined ||
+            options.request !== undefined ||
+            options.preview ||
+            options.json) &&
+          options.from === undefined
+        ) {
+          throw new Error(
+            '--session, --request, --preview, and --json require --from <provider>.',
+          );
+        }
+        if (options.json && !options.preview) {
+          throw new Error(
+            '--json is only supported with --from ... --preview.',
+          );
+        }
+        if (options.from !== undefined) {
+          await runClaudeRecoverySwitch({
+            targetAgent: agent,
+            fromProvider: options.from,
+            sessionId: options.session,
+            request: options.request,
+            previewOnly: options.preview,
+            json: options.json,
+            yes: options.yes,
+            model: options.model,
+            effort: options.effort,
+            workspace: options.workspace,
+            operationId: options.operationId,
+            terminalId: options.terminalId,
+            failOnExhausted: options.failOnExhausted,
+          });
+          return;
+        }
         if (!isAgentId(agent)) throw new Error(`Unknown agent: ${agent}.`);
         const context = await taskContext();
+        const workspace =
+          options.workspace === undefined
+            ? undefined
+            : await resolveWorkspace(
+                context.root,
+                options.workspace,
+                context.state.sessionId,
+              );
+        const worktreeRoot = workspace?.worktreePath ?? context.root;
         const checkpoint = await createCheckpoint(
           context.root,
           `Switch to ${agent}`,
+          worktreeRoot,
+          context.state.sessionId,
         );
         const handoff = await renderHandoffDocument(
           context.root,
           checkpoint.state,
-          context.root,
+          worktreeRoot,
           checkpoint.snapshot,
         );
         const expectedHandoffStateFingerprint = handoffStateFingerprint(
@@ -121,9 +220,18 @@ export function switchCommand(): Command {
             return;
           }
         }
-        const latestState = await verifySwitchPreview(context.root, handoff);
+        const latestState = await verifySwitchPreview(
+          context.root,
+          handoff,
+          worktreeRoot,
+          workspace?.id,
+        );
         process.stdout.write(`Launching ${agent}...\n`);
-        const { result, state: finalState } = await launchAgent(
+        const {
+          result,
+          state: finalState,
+          runId,
+        } = await launchAgent(
           context.root,
           latestState,
           getAgent(agent),
@@ -131,6 +239,7 @@ export function switchCommand(): Command {
           {
             model: options.model,
             effort: options.effort,
+            workspace,
             operationId: options.operationId,
             terminalId: options.terminalId,
             expectedHandoffStateFingerprint,
@@ -146,18 +255,13 @@ export function switchCommand(): Command {
         );
         if (result.exitCode !== 0) {
           process.exitCode = result.exitCode ?? 1;
-          const lastRun = finalState.agentHistory.at(-1);
-          if (
-            lastRun?.exitClassification?.reason === 'usage_limit' ||
-            lastRun?.exitClassification?.reason === 'rate_limit'
-          ) {
-            await printHandoffSuggestion(
-              context.root,
-              finalState,
-              agent,
-              lastRun.exitClassification,
-            );
-          }
+          await reportExitHandoffSuggestion({
+            projectRoot: context.root,
+            state: finalState,
+            agent,
+            runId,
+            expectedSessionId: context.state.sessionId,
+          });
         }
       },
     );

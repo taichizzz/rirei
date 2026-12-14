@@ -83,9 +83,32 @@ async function stopSmokeDaemon() {
 }
 
 async function smokeFirstTask(cli, workspace, env) {
+  const diagnosticPath = path.join(temporaryRoot, 'first-task-tui.stderr');
+  const preloadPath = path.join(
+    temporaryRoot,
+    'first-task-tui-diagnostics.cjs',
+  );
+  // Keep child errors even if ConPTY drops the last screen update at exit.
+  await writeFile(
+    preloadPath,
+    `const { appendFileSync } = require('node:fs');
+const destination = ${JSON.stringify(diagnosticPath)};
+function capture(chunk) {
+  try {
+    appendFileSync(destination, chunk);
+  } catch {}
+}
+const write = process.stderr.write;
+process.stderr.write = function (chunk, ...args) {
+  capture(chunk);
+  return write.call(this, chunk, ...args);
+};
+process.on('uncaughtExceptionMonitor', error => capture(String(error.stack ?? error) + '\\n'));
+`,
+  );
   const terminal = await createTerminalHost(
     process.execPath,
-    [cli, 'tui', workspace],
+    ['--require', preloadPath, cli, 'tui', workspace],
     {
       cwd: workspace,
       // Ink buffers frames until exit in CI; this child exercises a live TTY.
@@ -97,12 +120,14 @@ async function smokeFirstTask(cli, workspace, env) {
   return new Promise((resolve, reject) => {
     let phase = 0;
     let output = '';
+    let quitSent = false;
     const inputs = new Set();
     const send = (text) => {
       // Ink subscribes to input after its first rendered frame.
       const pending = setTimeout(() => {
         inputs.delete(pending);
-        void terminal.write(text);
+        if (text === 'q') quitSent = true;
+        void terminal.write(text).catch(reject);
       }, 150);
       inputs.add(pending);
     };
@@ -144,17 +169,19 @@ async function smokeFirstTask(cli, workspace, env) {
         send('q');
       }
     });
-    terminal.onExit(({ exitCode }) => {
+    terminal.onExit(async ({ exitCode }) => {
       process.stdout.write(`Packed TUI: exited with code ${exitCode}.\n`);
       clearTimeout(timer);
       for (const pending of inputs) clearTimeout(pending);
-      if (exitCode === 0 && phase === 5) resolve();
-      else
+      if (exitCode === 0 && quitSent) resolve();
+      else {
+        const stderr = await readFile(diagnosticPath, 'utf8').catch(() => '');
         reject(
           new Error(
-            `First-task TUI exited at step ${phase} with code ${exitCode}: ${stripVTControlCharacters(output).slice(-2400).replaceAll(workspace, '<project>')}`,
+            `First-task TUI exited at step ${phase} with code ${exitCode} (quit sent: ${quitSent}).\n${stripVTControlCharacters(stderr).slice(-3200).replaceAll(workspace, '<project>')}\n${stripVTControlCharacters(output).slice(-2400).replaceAll(workspace, '<project>')}`,
           ),
         );
+      }
     });
   });
 }
